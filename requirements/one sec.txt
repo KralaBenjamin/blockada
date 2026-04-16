@@ -1,0 +1,38 @@
+Yes — on Android, an app like one sec can do this fairly reliably by combining an **Accessibility Service** with the “display over other apps” permission. one sec itself says it uses the Accessibility Service API to “detect and intervene” when selected apps are opened, and its Android setup requires both Accessibility and App Overlay permissions.  [play.google](https://play.google.com/store/apps/details?id=wtf.riedel.onesec)
+
+## Core mechanism
+
+The key part is Android’s Accessibility Service, which can observe system-wide UI events from the background. one sec’s documentation says this gives the “best user experience” because it is more stable, responds faster, and receives passive events instead of polling app usage data.  [tutorials.one-sec](https://tutorials.one-sec.app/en/articles/3148866)
+
+Technically, Accessibility services can listen for events like `TYPE_WINDOW_STATE_CHANGED`, which fire when the foreground window or activity changes. Android’s API docs describe that event as representing a visually distinct UI/window change, and developer examples show that it exposes the package name of the app that just came to the foreground.  [developer.android](https://developer.android.com/reference/android/view/accessibility/AccessibilityEvent)
+
+## Why switching apps triggers it
+
+When you use the app switcher, Android is still changing the foreground window. That means returning to Instagram, YouTube, or another blocked app is not “continuing the same session” from the OS perspective so much as “that app’s window became foreground again,” which the accessibility service can notice immediately.  [developer.android](https://developer.android.com/reference/android/view/accessibility/AccessibilityEvent)
+
+So one sec likely keeps a list of target package names, watches foreground-window events, and checks whether the new foreground package matches one of those apps. If it matches, it triggers its intervention UI before you can meaningfully continue using the app. one sec explicitly states that its Accessibility Service is used to detect and intervene in selected target apps.  [play.google](https://play.google.com/store/apps/details?id=wtf.riedel.onesec)
+
+## How it gets in front of the app
+
+Detection alone does not block the screen; the visible interruption usually comes from an overlay or from launching one sec’s own blocking/intervention screen. one sec’s Android permission guide says App Overlay permission is part of the initial setup, and forum reports also mention a “Display over other apps” screen in connection with one sec behavior.  [tutorials.one-sec](https://tutorials.one-sec.app/en/articles/3034754)
+
+In practice, the sequence is usually:
+- You bring a target app to the foreground.  [stackoverflow](https://stackoverflow.com/questions/10826579/how-to-monitoring-app-swaping-in-foreground)
+- one sec’s accessibility service receives the window-change event and identifies the package.  [play.google](https://play.google.com/store/apps/details?id=wtf.riedel.onesec)
+- one sec immediately shows an overlay or its own activity on top, creating the pause/breathing/block screen.  [tutorials.one-sec](https://tutorials.one-sec.app/en/articles/3034754)
+
+Because the hook is tied to foreground changes, changing apps through the recent-apps switcher does not bypass it. In fact, one sec has a named feature, “Intentional App Switching,” precisely because quick switching would otherwise cause repeated interventions.  [one-sec](https://one-sec.app)
+
+## Why it sometimes feels too aggressive
+
+This approach is powerful, but it is also a bit coarse. Reviews on Google Play report that one sec can pop up not only on actual app launches, but also during in-app transitions like opening comments, marketplace, full-screen video, or even some pull-down interactions, which is consistent with accessibility/window events sometimes firing for more UI changes than users expect.  [one-sec](https://one-sec.app)
+
+That also matches Android’s accessibility model: `TYPE_WINDOW_STATE_CHANGED` and related window events are about visible window or pane changes, not your human intention. So the app is not “understanding” that you only briefly switched away and back; it is reacting to a fresh foreground/window transition.  [developer.android](https://developer.android.com/reference/android/view/accessibility/AccessibilityEvent)
+
+## Intentional switching
+
+one sec’s own workaround is “Intentional App Switching,” which on Android lets you define a short interval during which reopening the app is allowed after leaving it. Its tutorial explains the feature exists so users can briefly check another app and come back without being interrupted every time.  [one-sec](https://one-sec.app)
+
+So the short technical answer is: it is not blocking based on the recents screen itself. It is watching system UI transitions through Accessibility, noticing that the target app became foreground again, and then placing its own UI on top using overlay/intervention behavior.  [tutorials.one-sec](https://tutorials.one-sec.app/en/articles/3034754)
+
+Would you like a deeper OS-level explanation of the exact event flow between Accessibility, ActivityManager, overlays, and the recents screen?
